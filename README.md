@@ -51,6 +51,12 @@ Three integration paths, documented in the comment header of each calculator fil
 2. **Inline embed** — copy the `<main>`, `<style>`, and `<script>` blocks. CSS is namespaced under `.calc`
 3. **Component port** — `computeOutputs()` and `buildRecommendation()` are the only two pure functions you need
 
+## For developers integrating this
+
+- **Developer handoff:** [`HANDOFF.md`](./HANDOFF.md) — recommended integration path for Next.js, no Vercel access required
+- **Formula spec:** [`FORMULAS.md`](./FORMULAS.md) — every constant, formula, and recommendation rule written out
+- **React component:** [`CapacityCalculator.tsx`](./CapacityCalculator.tsx) — Next.js drop-in, no dependencies beyond React
+
 ## License
 
 MIT.
