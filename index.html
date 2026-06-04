@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Capacity Calculator · Live Previews</title>
+<style>
+  :root {
+    --bg: #F5F7FB;
+    --text: #001050;
+    --muted: #5B6577;
+    --line: #E1E7F0;
+    --card: #FFFFFF;
+    --nl: #1B6EEA;
+    --nl-2: #00B8E0;
+    --dd: #109F7E;
+    --dd-2: #104674;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 72px 24px 96px; }
+  .eyebrow {
+    font-size: 12px; letter-spacing: .22em; text-transform: uppercase;
+    font-weight: 700; color: var(--muted); margin: 0 0 14px;
+  }
+  h1 {
+    font-size: clamp(34px, 5vw, 54px);
+    margin: 0 0 16px;
+    letter-spacing: -0.02em; line-height: 1.05;
+  }
+  .lede { font-size: 17px; color: var(--muted); max-width: 640px; margin: 0 0 48px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+  }
+  @media (max-width: 720px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    padding: 28px;
+    display: flex; flex-direction: column;
+    box-shadow: 0 1px 2px rgba(0,16,80,.05);
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  .card:hover { transform: translateY(-2px); box-shadow: 0 14px 40px rgba(0,16,80,.10); }
+  .pill {
+    display: inline-block; padding: 4px 10px; border-radius: 999px;
+    font-size: 11px; letter-spacing: .14em; text-transform: uppercase;
+    font-weight: 700; margin-bottom: 14px;
+  }
+  .pill--nl { background: #E8F0FF; color: var(--nl); }
+  .pill--dd { background: #E6F3EE; color: var(--dd); }
+  h2 { margin: 0 0 8px; font-size: 24px; letter-spacing: -0.01em; }
+  p.desc { color: var(--muted); margin: 0 0 24px; font-size: 15px; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 13px 18px; border-radius: 12px;
+    font-weight: 600; font-size: 15px;
+    text-decoration: none; color: #fff;
+    transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
+  }
+  .btn--nl { background: linear-gradient(135deg, var(--nl), #0040A8); box-shadow: 0 6px 18px rgba(27,110,234,.30); }
+  .btn--dd { background: linear-gradient(135deg, var(--dd), var(--dd-2)); box-shadow: 0 6px 18px rgba(16,159,126,.30); }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.05); }
+
+  .meta {
+    margin-top: auto; padding-top: 18px;
+    border-top: 1px solid var(--line);
+    font-size: 13px; color: var(--muted);
+  }
+  .meta code {
+    background: #F0F3F8; padding: 2px 6px; border-radius: 6px;
+    font-size: 12px; color: var(--text);
+  }
+  footer {
+    margin-top: 56px; padding-top: 24px;
+    border-top: 1px solid var(--line);
+    font-size: 13px; color: var(--muted);
+  }
+  footer a { color: var(--nl); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <p class="eyebrow">Capacity Calculator</p>
+    <h1>Two brand variants. One calculator.</h1>
+    <p class="lede">A reference sizing tool for data center deployments. Same formulas, two brand themes — open either preview to test all interactions.</p>
+
+    <div class="grid">
+      <article class="card">
+        <span class="pill pill--nl">NanoLite</span>
+        <h2>NanoLite variant</h2>
+        <p class="desc">White background, navy headings, blue → cyan gradient accents.</p>
+        <a class="btn btn--nl" href="./nanolite.html">Open NanoLite preview →</a>
+        <div class="meta"><code>nanolite.html</code> · self-contained HTML</div>
+      </article>
+
+      <article class="card">
+        <span class="pill pill--dd">Desert Dragon</span>
+        <h2>Desert Dragon variant</h2>
+        <p class="desc">Soft blue-grey background, teal → navy gradient accents, 15px corners.</p>
+        <a class="btn btn--dd" href="./desert-dragon.html">Open Desert Dragon preview →</a>
+        <div class="meta"><code>desert-dragon.html</code> · self-contained HTML</div>
+      </article>
+    </div>
+
+    <footer>
+      Both files are drop-in ready (iframe, inline, or component port). See the comment block at the top of each file for integration instructions. Source on <a href="https://github.com/ecomshahz/capacity-calculator">GitHub</a>.
+    </footer>
+  </main>
+</body>
+</html>

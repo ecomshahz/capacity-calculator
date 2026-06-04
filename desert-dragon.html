@@ -1,0 +1,692 @@
+<!doctype html>
+<!--
+  ──────────────────────────────────────────────────────────────────────────────
+  Desert Dragon · Capacity Calculator (standalone)
+  ──────────────────────────────────────────────────────────────────────────────
+  Self-contained: HTML, CSS, and JavaScript live in one document.
+  Open directly in any browser for review.
+
+  FOR THE DEVELOPER — three integration paths:
+
+  1. Drop-in iframe:
+       <iframe src="/capacity-calculator.html"
+               style="width:100%; height:1100px; border:0;"
+               loading="lazy"
+               title="Capacity Calculator"></iframe>
+
+  2. Inline embed: copy <main class="calc">…</main>, the
+     <style id="calc-styles"> block, and the <script id="calc-script">
+     block. CSS is namespaced under `.calc` so it will not collide
+     with site styles.
+
+  3. Component port: state, formulas, and recommendation logic live
+     inside the IIFE in the script block.
+
+  Calculation reference (visible in the script below):
+    IT load (kW)        = racks × kWPerRack
+    Facility load (kW)  = IT load × PUE
+    Annual energy (MWh) = facility load × 8760 h × utilization ÷ 1000
+    Annual cost ($)     = annual energy × 1000 × $/kWh
+    Carbon (t CO₂e)     = annual energy × grid factor (t/MWh)
+  Defaults: utilization 0.85, rate $0.04/kWh (KSA reference),
+            KSA 0.650, US 0.400, EU 0.250 t CO₂e per MWh.
+  ──────────────────────────────────────────────────────────────────────────────
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Desert Dragon · Capacity Calculator</title>
+<style id="calc-styles">
+  /* ============================================================
+     Desert Dragon palette (from dragon-datacenter.com)
+     ============================================================ */
+  .calc {
+    --c-teal:        #109F7E;
+    --c-teal-hi:     #55b198;
+    --c-navy:        #104674;
+    --c-navy-deep:   #0c3455;
+    --c-border:      #124875;
+
+    --c-bg:          #FFFFFF;
+    --c-bg-2:        #EDF4F7;
+    --c-bg-3:        #DCE7EE;
+    --c-line:        #D5E1E9;
+    --c-line-2:      #B7C7D3;
+
+    --c-text:        #0c3455;
+    --c-text-2:      #333333;
+    --c-text-dim:    #4B5C70;
+    --c-text-mute:   #7B8A99;
+
+    --c-tint:        #E8F2EE;
+
+    --grad: linear-gradient(135deg, #109F7E 0%, #104674 100%);
+    --grad-90: linear-gradient(90deg, #109F7E 0%, #104674 100%);
+
+    --r-sm: 8px;
+    --r-md: 12px;
+    --r-lg: 15px;
+    --r-xl: 20px;
+
+    --shadow-sm: 0 1px 2px rgba(12, 52, 85, .06), 0 1px 1px rgba(12,52,85,.04);
+    --shadow-md: 0 4px 14px rgba(12, 52, 85, .08), 0 2px 4px rgba(12,52,85,.04);
+    --shadow-lg: 0 18px 50px rgba(12, 52, 85, .14), 0 4px 10px rgba(12,52,85,.06);
+  }
+
+  /* Standalone page chrome (ignore when embedding) */
+  body { margin: 0; background: var(--c-bg-2, #EDF4F7); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: #0c3455; -webkit-font-smoothing: antialiased; }
+
+  /* ============================================================
+     Container
+     ============================================================ */
+  .calc {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 64px 24px 96px;
+    color: var(--c-text);
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.5;
+  }
+  .calc__eyebrow {
+    font-size: 12px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    font-weight: 700;
+    color: var(--c-teal);
+    margin: 0 0 14px;
+  }
+  .calc__title {
+    font-size: clamp(34px, 5vw, 56px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0 0 18px;
+    line-height: 1.05;
+    color: var(--c-navy-deep);
+  }
+  .calc__lede {
+    font-size: 17px;
+    color: var(--c-text-dim);
+    max-width: 640px;
+    margin: 0 0 40px;
+  }
+
+  /* ============================================================
+     Two-column grid
+     ============================================================ */
+  .calc__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    gap: 28px;
+  }
+  @media (max-width: 960px) {
+    .calc { padding: 40px 18px 64px; }
+    .calc__grid { grid-template-columns: 1fr; gap: 20px; }
+  }
+
+  /* ============================================================
+     Cards
+     ============================================================ */
+  .calc-card {
+    background: var(--c-bg);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-xl);
+    padding: 30px;
+    box-shadow: var(--shadow-sm);
+  }
+  @media (max-width: 600px) { .calc-card { padding: 22px; border-radius: var(--r-lg); } }
+
+  .calc-card__head { margin-bottom: 22px; }
+  .calc-card__title {
+    font-size: 20px;
+    font-weight: 700;
+    margin: 0 0 6px;
+    color: var(--c-navy-deep);
+    letter-spacing: -0.01em;
+  }
+  .calc-card__sub { color: var(--c-text-mute); font-size: 14px; margin: 0; }
+
+  /* ============================================================
+     Inputs
+     ============================================================ */
+  .field { margin-top: 22px; }
+  .field__label-row {
+    display: flex; align-items: baseline; justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .field__label {
+    font-size: 14px; font-weight: 600; color: var(--c-text);
+  }
+  .field__value {
+    font-size: 18px; font-weight: 700; color: var(--c-teal);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Slider */
+  .slider { width: 100%; -webkit-appearance: none; appearance: none; background: transparent; }
+  .slider::-webkit-slider-runnable-track {
+    height: 6px; border-radius: 999px;
+    background: linear-gradient(to right, var(--c-teal) 0%, var(--c-navy) var(--p,0%), var(--c-bg-3) var(--p,0%));
+  }
+  .slider::-moz-range-track {
+    height: 6px; border-radius: 999px;
+    background: linear-gradient(to right, var(--c-teal) 0%, var(--c-navy) var(--p,0%), var(--c-bg-3) var(--p,0%));
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #fff; border: 2px solid var(--c-teal);
+    margin-top: -8px; cursor: pointer;
+    box-shadow: 0 2px 6px rgba(12,52,85,.18);
+    transition: transform .15s ease;
+  }
+  .slider::-webkit-slider-thumb:hover { transform: scale(1.08); }
+  .slider::-moz-range-thumb {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #fff; border: 2px solid var(--c-teal); cursor: pointer;
+    box-shadow: 0 2px 6px rgba(12,52,85,.18);
+  }
+  .slider:focus-visible { outline: none; }
+  .slider:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(16,159,126,.25); }
+
+  .slider-bounds {
+    display: flex; justify-content: space-between;
+    color: var(--c-text-mute); font-size: 12px; margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Select */
+  .select {
+    width: 100%;
+    padding: 14px 16px;
+    border-radius: var(--r-md);
+    border: 1px solid var(--c-line-2);
+    background: #fff;
+    color: var(--c-text);
+    font-size: 15px;
+    font-weight: 500;
+    font-family: inherit;
+    appearance: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%234B5C70' d='M6 8 0 0h12z'/></svg>");
+    background-repeat: no-repeat;
+    background-position: right 16px center;
+    background-size: 10px;
+    cursor: pointer;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .select:hover { border-color: var(--c-teal); }
+  .select:focus-visible { outline: none; border-color: var(--c-teal); box-shadow: 0 0 0 4px rgba(16,159,126,.15); }
+
+  /* Radio cards */
+  .radio-stack { display: flex; flex-direction: column; gap: 10px; }
+  .radio-card {
+    display: flex; align-items: flex-start; gap: 14px;
+    padding: 14px 16px;
+    border: 1px solid var(--c-line-2);
+    border-radius: var(--r-md);
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+  }
+  .radio-card:hover { border-color: var(--c-teal); background: var(--c-tint); }
+  .radio-card input { position: absolute; opacity: 0; pointer-events: none; }
+  .radio-card .dot {
+    flex: 0 0 18px; height: 18px; margin-top: 3px;
+    border-radius: 50%;
+    border: 2px solid var(--c-line-2);
+    position: relative; transition: border-color .15s ease;
+  }
+  .radio-card.is-on { border-color: var(--c-teal); background: var(--c-tint); box-shadow: 0 0 0 1px var(--c-teal) inset; }
+  .radio-card.is-on .dot { border-color: var(--c-teal); }
+  .radio-card.is-on .dot::after {
+    content: ""; position: absolute; inset: 3px;
+    border-radius: 50%; background: var(--c-teal);
+  }
+  .radio-card .body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .radio-card .name { font-weight: 600; font-size: 15px; color: var(--c-text); }
+  .radio-card .desc { font-size: 13px; color: var(--c-text-mute); }
+
+  /* Tile group */
+  .radio-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  @media (max-width: 480px) { .radio-row { grid-template-columns: 1fr; } }
+  .radio-tile {
+    padding: 16px;
+    border: 1px solid var(--c-line-2);
+    border-radius: var(--r-md);
+    cursor: pointer;
+    transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+  }
+  .radio-tile:hover { border-color: var(--c-teal); background: var(--c-tint); }
+  .radio-tile.is-on { border-color: var(--c-teal); background: var(--c-tint); box-shadow: 0 0 0 1px var(--c-teal) inset; }
+  .radio-tile input { position: absolute; opacity: 0; pointer-events: none; }
+  .radio-tile .tile-title { font-weight: 700; font-size: 15px; color: var(--c-navy-deep); margin-bottom: 4px; }
+  .radio-tile .tile-desc  { font-size: 12.5px; color: var(--c-text-mute); }
+
+  /* ============================================================
+     Results
+     ============================================================ */
+  .results { display: flex; flex-direction: column; gap: 20px; }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-xl);
+    overflow: hidden;
+    background: var(--c-bg);
+    box-shadow: var(--shadow-sm);
+  }
+  @media (max-width: 480px) { .kpi-grid { grid-template-columns: 1fr; } }
+  .kpi {
+    padding: 22px 24px;
+    border-bottom: 1px solid var(--c-line);
+  }
+  .kpi:nth-child(odd)  { border-right: 1px solid var(--c-line); }
+  @media (max-width: 480px) { .kpi:nth-child(odd) { border-right: 0; } }
+  .kpi:nth-last-child(-n+2) { border-bottom: 0; }
+  @media (max-width: 480px) { .kpi:last-child { border-bottom: 0; } .kpi:nth-last-child(2) { border-bottom: 1px solid var(--c-line); } }
+  .kpi__label {
+    font-size: 11.5px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--c-text-mute); font-weight: 600; margin-bottom: 6px;
+  }
+  .kpi__value {
+    font-size: clamp(26px, 3vw, 32px);
+    font-weight: 700; color: var(--c-navy-deep);
+    letter-spacing: -0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+  .kpi__sub { font-size: 13px; color: var(--c-text-mute); margin-top: 6px; }
+
+  /* Recommendation */
+  .reco {
+    background: var(--c-bg);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-xl);
+    padding: 22px 24px;
+    display: flex; gap: 14px; align-items: flex-start;
+    box-shadow: var(--shadow-sm);
+  }
+  .reco__icon {
+    flex: 0 0 36px; height: 36px;
+    background: var(--grad);
+    border-radius: 10px;
+    display: grid; place-items: center;
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(16,159,126,.30);
+  }
+  .reco__title { font-size: 16px; font-weight: 700; color: var(--c-navy-deep); margin: 0 0 4px; }
+  .reco__body  { font-size: 14.5px; color: var(--c-text-dim); margin: 0; }
+
+  /* Carbon */
+  .carbon {
+    background: var(--c-bg);
+    border: 1px solid var(--c-line);
+    border-radius: var(--r-xl);
+    padding: 22px 24px;
+    box-shadow: var(--shadow-sm);
+  }
+  .carbon__head {
+    font-size: 11.5px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--c-text-mute); font-weight: 600; margin-bottom: 14px;
+  }
+  .bar { margin-top: 14px; }
+  .bar__row {
+    display: flex; justify-content: space-between; align-items: baseline;
+    font-size: 14px; color: var(--c-text); margin-bottom: 6px;
+  }
+  .bar__row .val {
+    font-weight: 600; color: var(--c-text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .bar__track {
+    height: 6px; border-radius: 999px; background: var(--c-bg-3);
+    overflow: hidden;
+  }
+  .bar__fill {
+    height: 100%; border-radius: 999px;
+    background: var(--grad-90);
+    transition: width .4s cubic-bezier(.4,0,.2,1);
+  }
+  .bar__fill--dim { background: linear-gradient(90deg, #A8C2CF, #C5D4DE); }
+  .carbon__note { font-size: 12.5px; color: var(--c-text-mute); margin: 18px 0 0; }
+
+  /* Actions */
+  .actions { display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px; margin-top: 6px; }
+  @media (max-width: 480px) { .actions { grid-template-columns: 1fr; } }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 14px 20px;
+    border-radius: var(--r-md);
+    font-size: 15px; font-weight: 600;
+    cursor: pointer;
+    transition: transform .15s ease, box-shadow .3s ease, filter .3s ease;
+    font-family: inherit;
+    border: 1px solid transparent;
+  }
+  .btn--primary {
+    background: var(--grad);
+    color: #fff;
+    box-shadow: 0 6px 18px rgba(16,159,126,.32);
+  }
+  .btn--primary:hover { transform: translateY(-1px); box-shadow: 0 10px 26px rgba(12,52,85,.32); filter: brightness(1.05); }
+  .btn--ghost {
+    background: #fff; color: var(--c-navy-deep);
+    border-color: var(--c-line-2);
+  }
+  .btn--ghost:hover { border-color: var(--c-teal); color: var(--c-teal); }
+
+  .calc__footnote {
+    font-size: 12.5px; color: var(--c-text-mute);
+    margin-top: 14px;
+  }
+</style>
+</head>
+
+<body>
+
+<main class="calc" aria-labelledby="calc-title">
+  <p class="calc__eyebrow">Capacity Calculator</p>
+  <h1 class="calc__title" id="calc-title">Size your deployment.</h1>
+  <p class="calc__lede">A reference estimate for your team's planning. We'll follow up with a precision quote tailored to site, workload, and timing.</p>
+
+  <div class="calc__grid">
+
+    <!-- ────────────── Inputs ────────────── -->
+    <section class="calc-card" aria-label="Deployment inputs">
+      <header class="calc-card__head">
+        <h2 class="calc-card__title">Your deployment</h2>
+        <p class="calc-card__sub">Adjust the inputs. Numbers update live.</p>
+      </header>
+
+      <div class="field">
+        <div class="field__label-row">
+          <label class="field__label" for="racks">Number of racks</label>
+          <span class="field__value" id="racks-value">50</span>
+        </div>
+        <input class="slider" type="range" id="racks" min="1" max="1500" value="50" />
+        <div class="slider-bounds"><span>1</span><span>1,500</span></div>
+      </div>
+
+      <div class="field">
+        <label class="field__label" for="density">Power density per rack</label>
+        <div style="height:10px"></div>
+        <select class="select" id="density">
+          <option value="8">8 kW (Traditional)</option>
+          <option value="20">20 kW (Modern)</option>
+          <option value="40">40 kW (High-density)</option>
+          <option value="65" selected>65 kW (AI inference)</option>
+          <option value="100">100 kW (AI training)</option>
+        </select>
+      </div>
+
+      <div class="field" role="radiogroup" aria-label="Cooling preference">
+        <label class="field__label">Cooling preference</label>
+        <div style="height:10px"></div>
+        <div class="radio-stack" id="cooling">
+          <label class="radio-card" data-value="air">
+            <input type="radio" name="cooling" value="air" />
+            <span class="dot" aria-hidden="true"></span>
+            <span class="body">
+              <span class="name">Air-cooled</span>
+              <span class="desc">Up to 20 kW · PUE 1.30 · Fastest deploy</span>
+            </span>
+          </label>
+          <label class="radio-card" data-value="dtc">
+            <input type="radio" name="cooling" value="dtc" />
+            <span class="dot" aria-hidden="true"></span>
+            <span class="body">
+              <span class="name">Direct-to-Chip</span>
+              <span class="desc">Up to 80 kW · PUE 1.12 · Liquid where it matters</span>
+            </span>
+          </label>
+          <label class="radio-card is-on" data-value="immersion">
+            <input type="radio" name="cooling" value="immersion" checked />
+            <span class="dot" aria-hidden="true"></span>
+            <span class="body">
+              <span class="name">Immersion</span>
+              <span class="desc">Up to 100 kW · PUE 1.06 · Zero water consumption</span>
+            </span>
+          </label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field__label" for="workload">Workload type</label>
+        <div style="height:10px"></div>
+        <select class="select" id="workload">
+          <option value="colo">General colocation</option>
+          <option value="training" selected>AI training</option>
+          <option value="inference">AI inference</option>
+          <option value="hft">High-frequency trading</option>
+        </select>
+      </div>
+
+      <div class="field" role="radiogroup" aria-label="Redundancy">
+        <label class="field__label">Redundancy</label>
+        <div style="height:10px"></div>
+        <div class="radio-row" id="redundancy">
+          <label class="radio-tile is-on" data-value="n1">
+            <input type="radio" name="redundancy" value="n1" checked />
+            <div class="tile-title">N+1</div>
+            <div class="tile-desc">Tier III standard. One spare component per system.</div>
+          </label>
+          <label class="radio-tile" data-value="2n">
+            <input type="radio" name="redundancy" value="2n" />
+            <div class="tile-title">2N</div>
+            <div class="tile-desc">Tier IV-class. Fully duplicated power paths.</div>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ────────────── Results ────────────── -->
+    <section class="results" aria-live="polite">
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi__label">Total Power</div>
+          <div class="kpi__value" id="kpi-power">3.44 MW</div>
+          <div class="kpi__sub" id="kpi-power-sub">3,445 kW facility load</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__label">Annualized PUE</div>
+          <div class="kpi__value" id="kpi-pue">1.06</div>
+          <div class="kpi__sub" id="kpi-pue-sub">Among the lowest in operation</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__label">Annual Energy</div>
+          <div class="kpi__value" id="kpi-energy">25,651 MWh</div>
+          <div class="kpi__sub" id="kpi-energy-sub">At 85% utilization</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi__label">Estimated Annual Cost</div>
+          <div class="kpi__value" id="kpi-cost">$1,026,059</div>
+          <div class="kpi__sub" id="kpi-cost-sub">At KSA reference rate $0.04/kWh</div>
+        </div>
+      </div>
+
+      <div class="reco">
+        <div class="reco__icon" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path d="M12 2l2.39 6.95L21 10l-5.5 4.36L17.27 22 12 18.27 6.73 22l1.77-7.64L3 10l6.61-1.05L12 2z" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <p class="reco__title">Our recommendation</p>
+          <p class="reco__body" id="reco-body">Based on your inputs, we recommend a deployment of immersion-cooled pods with N+1 power architecture.</p>
+        </div>
+      </div>
+
+      <div class="carbon">
+        <div class="carbon__head">Carbon comparison · annual</div>
+        <div class="bar">
+          <div class="bar__row"><span>At a Desert Dragon (KSA grid mix)</span><span class="val" id="co2-ksa">16,673 t CO₂e</span></div>
+          <div class="bar__track"><div class="bar__fill" id="bar-ksa" style="width:100%"></div></div>
+        </div>
+        <div class="bar">
+          <div class="bar__row"><span>If deployed at a US average facility</span><span class="val" id="co2-us">10,261 t CO₂e</span></div>
+          <div class="bar__track"><div class="bar__fill bar__fill--dim" id="bar-us" style="width:62%"></div></div>
+        </div>
+        <div class="bar">
+          <div class="bar__row"><span>If deployed at an EU average facility</span><span class="val" id="co2-eu">6,413 t CO₂e</span></div>
+          <div class="bar__track"><div class="bar__fill bar__fill--dim" id="bar-eu" style="width:38%"></div></div>
+        </div>
+        <p class="carbon__note">Reference grid factors. KSA factor improves as renewable integration scales through 2029.</p>
+      </div>
+
+      <div class="actions">
+        <button type="button" class="btn btn--primary" id="cta-quote">Get a precision quote →</button>
+        <button type="button" class="btn btn--ghost" id="cta-detail">Open detailed calculator</button>
+      </div>
+      <p class="calc__footnote">Reference estimate for planning. We respond to qualified RFPs with site-specific pricing within one business day.</p>
+    </section>
+
+  </div>
+</main>
+
+<script id="calc-script">
+(function () {
+  "use strict";
+
+  /* ------------------------------------------------------------
+     Constants
+     ------------------------------------------------------------ */
+  const COOLING = {
+    air:       { name: "air-cooled",     pue: 1.30, maxKw: 20  },
+    dtc:       { name: "direct-to-chip", pue: 1.12, maxKw: 80  },
+    immersion: { name: "immersion",      pue: 1.06, maxKw: 100 },
+  };
+  const GRID = { ksa: 0.650, us: 0.400, eu: 0.250 };
+  const HOURS_PER_YEAR = 8760;
+  const UTILIZATION    = 0.85;
+  const RATE_PER_KWH   = 0.04;
+
+  const state = {
+    racks: 50, density: 65, cooling: "immersion",
+    workload: "training", redundancy: "n1",
+  };
+
+  /* ------------------------------------------------------------
+     Formulas
+     ------------------------------------------------------------ */
+  function computeOutputs(s) {
+    const cool = COOLING[s.cooling];
+    const itLoadKw      = s.racks * s.density;
+    const facilityKw    = itLoadKw * cool.pue;
+    const annualKwh     = facilityKw * HOURS_PER_YEAR * UTILIZATION;
+    const annualMwh     = annualKwh / 1000;
+    const annualCostUsd = annualKwh * RATE_PER_KWH;
+    return {
+      itLoadKw, facilityKw,
+      totalPowerMw: facilityKw / 1000,
+      pue: cool.pue,
+      annualMwh, annualCostUsd,
+      carbon: {
+        ksa: annualMwh * GRID.ksa,
+        us:  annualMwh * GRID.us,
+        eu:  annualMwh * GRID.eu,
+      },
+    };
+  }
+
+  /* ------------------------------------------------------------
+     Recommendation
+     ------------------------------------------------------------ */
+  function buildRecommendation(s) {
+    const isAi = s.workload === "training" || s.workload === "inference";
+    let coolReco, coolReason;
+    if (s.density > 40 || (isAi && s.density > 20)) {
+      coolReco = "immersion-cooled";
+      coolReason = "At this rack density, immersion cooling is required to maintain GPU thermal envelopes and protect hardware investment.";
+    } else if (s.density > 20) {
+      coolReco = "direct-to-chip";
+      coolReason = "At this rack density, direct-to-chip liquid cooling delivers the right thermal headroom without the complexity of full immersion.";
+    } else {
+      coolReco = "air-cooled";
+      coolReason = "At this rack density, optimized air cooling deploys fastest with no liquid loop overhead.";
+    }
+
+    const needs2N = s.workload === "training" || s.workload === "hft" || s.redundancy === "2n";
+    const powerReco = needs2N ? "2N" : "N+1";
+    const powerNote = needs2N
+      ? "2N power architecture protects training runs and trading workloads against a full path failure."
+      : "N+1 power architecture meets Tier III standards for general production workloads.";
+
+    return `Based on your inputs, we recommend a deployment of ${coolReco} pods with ${powerReco} power architecture. ${coolReason} ${powerNote}`;
+  }
+
+  /* ------------------------------------------------------------
+     Formatters
+     ------------------------------------------------------------ */
+  const fmtInt = (n) => Math.round(n).toLocaleString("en-US");
+  const fmtMw  = (n) => n.toFixed(2) + " MW";
+  const fmtUsd = (n) => "$" + Math.round(n).toLocaleString("en-US");
+  const fmtCo2 = (n) => fmtInt(n) + " t CO₂e";
+
+  const $ = (id) => document.getElementById(id);
+  const racksInput   = $("racks");
+  const racksValue   = $("racks-value");
+  const densitySel   = $("density");
+  const coolingGroup = $("cooling");
+  const workloadSel  = $("workload");
+  const redunGroup   = $("redundancy");
+  const elPower      = $("kpi-power");
+  const elPowerSub   = $("kpi-power-sub");
+  const elPue        = $("kpi-pue");
+  const elEnergy     = $("kpi-energy");
+  const elCost       = $("kpi-cost");
+  const elReco       = $("reco-body");
+  const elKsa        = $("co2-ksa");
+  const elUs         = $("co2-us");
+  const elEu         = $("co2-eu");
+  const barKsa       = $("bar-ksa");
+  const barUs        = $("bar-us");
+  const barEu        = $("bar-eu");
+
+  function render() {
+    const out = computeOutputs(state);
+    const min = Number(racksInput.min), max = Number(racksInput.max);
+    const pct = ((state.racks - min) / (max - min)) * 100;
+    racksInput.style.setProperty("--p", pct + "%");
+    racksValue.textContent = fmtInt(state.racks);
+
+    elPower.textContent    = fmtMw(out.totalPowerMw);
+    elPowerSub.textContent = fmtInt(out.facilityKw) + " kW facility load";
+    elPue.textContent      = out.pue.toFixed(2);
+    elEnergy.textContent   = fmtInt(out.annualMwh) + " MWh";
+    elCost.textContent     = fmtUsd(out.annualCostUsd);
+    elReco.textContent     = buildRecommendation(state);
+    elKsa.textContent      = fmtCo2(out.carbon.ksa);
+    elUs.textContent       = fmtCo2(out.carbon.us);
+    elEu.textContent       = fmtCo2(out.carbon.eu);
+
+    barKsa.style.width = "100%";
+    barUs.style.width  = (out.carbon.us / out.carbon.ksa * 100).toFixed(1) + "%";
+    barEu.style.width  = (out.carbon.eu / out.carbon.ksa * 100).toFixed(1) + "%";
+  }
+
+  racksInput.addEventListener("input", (e) => { state.racks   = Number(e.target.value); render(); });
+  densitySel.addEventListener("change", (e) => { state.density = Number(e.target.value); render(); });
+  workloadSel.addEventListener("change", (e) => { state.workload = e.target.value; render(); });
+
+  function wireRadioGroup(container, key) {
+    container.addEventListener("click", (e) => {
+      const card = e.target.closest("[data-value]");
+      if (!card) return;
+      state[key] = card.dataset.value;
+      [...container.children].forEach((c) => c.classList.toggle("is-on", c === card));
+      const radio = card.querySelector("input[type=radio]");
+      if (radio) radio.checked = true;
+      render();
+    });
+  }
+  wireRadioGroup(coolingGroup, "cooling");
+  wireRadioGroup(redunGroup,   "redundancy");
+
+  $("cta-quote").addEventListener("click", () => { window.location.hash = "#contact"; });
+  $("cta-detail").addEventListener("click", () => { alert("Detailed calculator: link to the engineering-grade tool here."); });
+
+  render();
+})();
+</script>
+</body>
+</html>
